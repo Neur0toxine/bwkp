@@ -151,6 +151,17 @@ a permission-restricted file. Run `bwkp export --help` or `bwkp import --help`
 for complete command options and examples. See [the user guide](docs/user/usage.md)
 for the same reference with additional explanations.
 
+### Scheduled backups
+
+Run `bwkp login --region us --email alice@example.com` once and confirm a
+separate KeePass password. Store the value after `Session: ` in your job's
+secret manager and inject it as `BWKP_SESSION`. The job can then run
+`bwkp export --output vault.kdbx --force --no-progress`.
+
+**Keep the output secret.** Base64 is reversible. The session contains both
+the vault unlock key and the KeePass password. See the [session guide](docs/user/usage.md#reusable-sessions)
+for expiration, overrides, and imports.
+
 ## Build and test
 
 The supported build entry point is Mage:

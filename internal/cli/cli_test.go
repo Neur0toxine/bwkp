@@ -9,6 +9,7 @@ import (
 )
 
 func TestExportAcceptsAllowLossyFlag(t *testing.T) {
+	t.Setenv("BWKP_SESSION", "")
 	var stdout, stderr bytes.Buffer
 	err := New(&stdout, &stderr).Run(t.Context(), []string{"export", "--allow-lossy"})
 	if err == nil || err.Error() != "--email is required" {
@@ -20,6 +21,7 @@ func TestExportAcceptsAllowLossyFlag(t *testing.T) {
 }
 
 func TestImportAcceptsConflictAndConversionFlags(t *testing.T) {
+	t.Setenv("BWKP_SESSION", "")
 	var stdout, stderr bytes.Buffer
 	err := New(&stdout, &stderr).Run(t.Context(), []string{"import", "--conflict", "update", "--append-source", "--allow-lossy"})
 	if err == nil || err.Error() != "--email is required" {
@@ -35,8 +37,9 @@ func TestCommandHelpAliasesListOptionsAndExamples(t *testing.T) {
 		name     string
 		required []string
 	}{
-		{name: "export", required: []string{"output", "cipher", "kdf-target", "allow-lossy"}},
-		{name: "import", required: []string{"input", "conflict", "append-source", "allow-lossy"}},
+		{name: "login", required: []string{"region", "email", "database-password-file", "totp-file"}},
+		{name: "export", required: []string{"output", "cipher", "kdf-target", "allow-lossy", "no-progress", "session"}},
+		{name: "import", required: []string{"input", "conflict", "append-source", "allow-lossy", "no-progress", "session"}},
 	}
 	for _, command := range commands {
 		for _, alias := range []string{"--help", "-help", "-h"} {

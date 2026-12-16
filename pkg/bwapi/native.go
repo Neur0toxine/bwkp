@@ -223,3 +223,41 @@ func (s *nativeSession) currentHandle() (native.Handle, error) {
 	}
 	return s.handle, nil
 }
+
+func (*NativeClient) Restore(ctx context.Context, data []byte) (Session, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	handle, err := native.Restore(data)
+	if err != nil {
+		return nil, err
+	}
+	return &nativeSession{handle: handle}, nil
+}
+
+func (s *nativeSession) Save(ctx context.Context) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.handle == 0 {
+		return nil, errors.New("session is closed")
+	}
+	return native.Save(s.handle)
+}
+
+// CheckSessionTarget treats the supplied vault URL as a constraint. Never redirect
+// a saved session's credentials to a server supplied on the command line.
+func CheckSessionTarget(data []byte, vaultURL string) error {
+	var snapshot struct {
+		Endpoints Endpoints `json:"endpoints"`
+	}
+	if json.Unmarshal(data, &snapshot) != nil || snapshot.Endpoints.VaultURL == "" {
+		return errors.New("invalid or expired session. Run 'bwkp login' again")
+	}
+	if snapshot.Endpoints.VaultURL != vaultURL {
+		return errors.New("session does not match the requested server or region")
+	}
+	return nil
+}

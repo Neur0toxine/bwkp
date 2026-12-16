@@ -16,7 +16,7 @@ import (
 	"github.com/Neur0toxine/bwkp/internal/native"
 	"github.com/Neur0toxine/bwkp/internal/progress"
 	"github.com/Neur0toxine/bwkp/internal/prompt"
-	"github.com/Neur0toxine/bwkp/internal/security"
+
 	"github.com/Neur0toxine/bwkp/pkg/bwapi"
 	"github.com/Neur0toxine/bwkp/pkg/convert"
 	"github.com/Neur0toxine/bwkp/pkg/kpdb"
@@ -34,6 +34,8 @@ func (c *CLI) Run(ctx context.Context, args []string) error {
 		return errors.New("a command is required")
 	}
 	switch args[0] {
+	case "login":
+		return c.login(ctx, args[1:])
 	case "export":
 		return c.export(ctx, args[1:])
 	case "import":
@@ -54,19 +56,11 @@ func (c *CLI) importDatabase(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("bwkp import", flag.ContinueOnError)
 	flags.SetOutput(c.stderr)
 	flags.Usage = func() { c.importUsage(flags) }
-	var region, server, apiURL, identityURL, caCert, email, input string
-	var masterPasswordFile, totpFile, databasePasswordFile, keyFile, conflict string
+	auth := registerAuth(flags, true)
+	var input string
+	var keyFile, conflict string
 	var keyFileOnly, noProgress, appendSource, allowLossy bool
-	flags.StringVar(&region, "region", "", "Bitwarden cloud region: us or eu")
-	flags.StringVar(&server, "server", "", "self-hosted Vaultwarden base URL")
-	flags.StringVar(&apiURL, "api-url", "", "advanced API endpoint override")
-	flags.StringVar(&identityURL, "identity-url", "", "advanced identity endpoint override")
-	flags.StringVar(&caCert, "ca-cert", "", "PEM certificate authority for a self-hosted server")
-	flags.StringVar(&email, "email", "", "Bitwarden account email")
 	flags.StringVar(&input, "input", "", "source .kdbx path (required)")
-	flags.StringVar(&masterPasswordFile, "master-password-file", "", "read the master password from a file")
-	flags.StringVar(&totpFile, "totp-file", "", "read authenticator TOTP from a file")
-	flags.StringVar(&databasePasswordFile, "database-password-file", "", "read the database password from a file")
 	flags.StringVar(&keyFile, "key-file", "", "use an existing KeePass key file")
 	flags.BoolVar(&keyFileOnly, "key-file-only", false, "do not use a database password")
 	flags.BoolVar(&noProgress, "no-progress", false, "disable interactive progress bars")
@@ -80,10 +74,10 @@ func (c *CLI) importDatabase(ctx context.Context, args []string) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected arguments: %v", flags.Args())
+		return errors.New("unexpected positional arguments")
 	}
-	if email == "" {
-		return errors.New("--email is required")
+	if err := auth.selectMode(flags); err != nil {
+		return err
 	}
 	if input == "" {
 		return errors.New("--input is required")
@@ -92,32 +86,14 @@ func (c *CLI) importDatabase(ctx context.Context, args []string) error {
 	if err := mode.Validate(); err != nil {
 		return err
 	}
-	caCertPEM, err := readOptional(caCert)
-	if err != nil {
-		return fmt.Errorf("read CA certificate: %w", err)
-	}
-	endpoints, err := bwapi.ResolveEndpoints(bwapi.Region(region), server, apiURL, identityURL, caCertPEM)
-	if err != nil {
-		return err
-	}
-	masterPassword, err := prompt.Secret("Master password", masterPasswordFile, false)
+	login, credentials, err := auth.read(keyFile, keyFileOnly)
+	defer clear(login.MasterPassword)
+	defer clear(login.SessionData)
+	defer clear(credentials.Password)
+	defer clear(credentials.KeyFile)
 	if err != nil {
 		return err
 	}
-	defer security.Clear(masterPassword)
-	credentials := kpdb.Credentials{}
-	if !keyFileOnly {
-		credentials.Password, err = prompt.Secret("Database password", databasePasswordFile, true)
-		if err != nil {
-			return err
-		}
-		defer security.Clear(credentials.Password)
-	}
-	credentials.KeyFile, err = readOptional(keyFile)
-	if err != nil {
-		return fmt.Errorf("read key file: %w", err)
-	}
-	defer security.Clear(credentials.KeyFile)
 
 	progressRenderer := progress.NewTerminal(c.stderr, !noProgress)
 	defer progressRenderer.Close()
@@ -127,12 +103,8 @@ func (c *CLI) importDatabase(ctx context.Context, args []string) error {
 		convert.NewKDBXConverter(convert.ImportOptions{AppendSource: appendSource, AllowLossy: allowLossy}),
 	)
 	result, err := importer.Import(ctx, app.ImportRequest{
-		Login: bwapi.LoginRequest{Endpoints: endpoints, Email: email, MasterPassword: masterPassword},
-		TOTP: func(context.Context) (string, error) {
-			return prompt.Code("Authenticator code", totpFile)
-		},
-		DeviceVerification: c.deviceVerificationCode,
-		Input:              input, Credentials: credentials, Conflict: mode, Progress: progressRenderer,
+		Login: login, TOTP: auth.totp, DeviceVerification: c.deviceVerificationCode,
+		Input: input, Credentials: credentials, Conflict: mode, Progress: progressRenderer,
 	})
 	if err != nil {
 		return err
@@ -153,25 +125,17 @@ func (c *CLI) export(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("bwkp export", flag.ContinueOnError)
 	flags.SetOutput(c.stderr)
 	flags.Usage = func() { c.exportUsage(flags) }
-	var region, server, apiURL, identityURL, caCert, email, output string
-	var masterPasswordFile, totpFile, databasePasswordFile, keyFile string
+	auth := registerAuth(flags, true)
+	var output string
+	var keyFile string
 	var force, keyFileOnly, noProgress, appendSource, allowLossy bool
 	var cipher, compression string
 	var memory uint64
 	var iterations uint64
 	var parallelism uint
 	var target time.Duration
-	flags.StringVar(&region, "region", "", "Bitwarden cloud region: us or eu")
-	flags.StringVar(&server, "server", "", "self-hosted Vaultwarden base URL")
-	flags.StringVar(&apiURL, "api-url", "", "advanced API endpoint override")
-	flags.StringVar(&identityURL, "identity-url", "", "advanced identity endpoint override")
-	flags.StringVar(&caCert, "ca-cert", "", "PEM certificate authority for a self-hosted server")
-	flags.StringVar(&email, "email", "", "Bitwarden account email")
 	flags.StringVar(&output, "output", "", "target .kdbx path (required)")
 	flags.BoolVar(&force, "force", false, "atomically replace an existing target")
-	flags.StringVar(&masterPasswordFile, "master-password-file", "", "read the master password from a file")
-	flags.StringVar(&totpFile, "totp-file", "", "read authenticator TOTP from a file")
-	flags.StringVar(&databasePasswordFile, "database-password-file", "", "read the database password from a file")
 	flags.StringVar(&keyFile, "key-file", "", "use an existing KeePass key file")
 	flags.BoolVar(&keyFileOnly, "key-file-only", false, "do not add a database password")
 	flags.BoolVar(&noProgress, "no-progress", false, "disable interactive progress bars")
@@ -190,41 +154,23 @@ func (c *CLI) export(ctx context.Context, args []string) error {
 		return err
 	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected arguments: %v", flags.Args())
+		return errors.New("unexpected positional arguments")
 	}
-	if email == "" {
-		return errors.New("--email is required")
+	if err := auth.selectMode(flags); err != nil {
+		return err
 	}
 	if output == "" {
 		return errors.New("--output is required")
 	}
 
-	caCertPEM, err := readOptional(caCert)
-	if err != nil {
-		return fmt.Errorf("read CA certificate: %w", err)
-	}
-	endpoints, err := bwapi.ResolveEndpoints(bwapi.Region(region), server, apiURL, identityURL, caCertPEM)
-	if err != nil {
-		return err
-	}
-	masterPassword, err := prompt.Secret("Master password", masterPasswordFile, false)
+	login, credentials, err := auth.read(keyFile, keyFileOnly)
+	defer clear(login.MasterPassword)
+	defer clear(login.SessionData)
+	defer clear(credentials.Password)
+	defer clear(credentials.KeyFile)
 	if err != nil {
 		return err
 	}
-	defer security.Clear(masterPassword)
-	credentials := kpdb.Credentials{}
-	if !keyFileOnly {
-		credentials.Password, err = prompt.Secret("Database password", databasePasswordFile, true)
-		if err != nil {
-			return err
-		}
-		defer security.Clear(credentials.Password)
-	}
-	credentials.KeyFile, err = readOptional(keyFile)
-	if err != nil {
-		return fmt.Errorf("read key file: %w", err)
-	}
-	defer security.Clear(credentials.KeyFile)
 	options := kpdb.DefaultOptions()
 	options.Cipher, options.Compression = kpdb.Cipher(cipher), kpdb.Compression(compression)
 	options.MemoryKiB, options.Parallelism = memory, uint32(parallelism)
@@ -241,10 +187,8 @@ func (c *CLI) export(ctx context.Context, args []string) error {
 		AllowLossy:   allowLossy,
 	}), kpdb.NewNativeWriter())
 	report, err := exporter.Export(ctx, app.Request{
-		Login:              bwapi.LoginRequest{Endpoints: endpoints, Email: email, MasterPassword: masterPassword},
-		TOTP:               func(context.Context) (string, error) { return prompt.Code("Authenticator code", totpFile) },
-		DeviceVerification: c.deviceVerificationCode,
-		Output:             output, Force: force, Credentials: credentials, Options: options, Progress: progressRenderer,
+		Login: login, TOTP: auth.totp, DeviceVerification: c.deviceVerificationCode,
+		Output: output, Force: force, Credentials: credentials, Options: options, Progress: progressRenderer,
 	})
 	if err != nil {
 		return err
@@ -298,13 +242,16 @@ func (c *CLI) version() {
 
 func (c *CLI) usage() {
 	_, _ = fmt.Fprint(c.stderr, `Usage:
+  bwkp login (--server URL | --region us|eu) --email EMAIL [options]
+  bwkp export --output FILE [--session SESSION] [options]
+  bwkp import --input FILE [--session SESSION] [options]
   bwkp export --server URL --email EMAIL --output FILE [options]
   bwkp export --region us|eu --email EMAIL --output FILE [options]
   bwkp import --server URL --email EMAIL --input FILE [options]
   bwkp import --region us|eu --email EMAIL --input FILE [options]
   bwkp version
 
-Run 'bwkp export --help' or 'bwkp import --help' for command options and examples.
+Run 'bwkp login --help', 'bwkp export --help' or 'bwkp import --help' for command options and examples.
 `)
 }
 
@@ -312,6 +259,7 @@ func (c *CLI) exportUsage(flags *flag.FlagSet) {
 	_, _ = fmt.Fprintln(c.stderr, `Export a Bitwarden or Vaultwarden vault to an encrypted KeePassXC database.
 
 Usage:
+  bwkp export --output FILE [--session SESSION] [options]
   bwkp export --region us|eu --email EMAIL --output FILE [options]
   bwkp export --server URL --email EMAIL --output FILE [options]
 
@@ -329,6 +277,7 @@ func (c *CLI) importUsage(flags *flag.FlagSet) {
 	_, _ = fmt.Fprintln(c.stderr, `Import an encrypted KeePassXC database into a Bitwarden or Vaultwarden vault.
 
 Usage:
+  bwkp import --input FILE [--session SESSION] [options]
   bwkp import --region us|eu --email EMAIL --input FILE [options]
   bwkp import --server URL --email EMAIL --input FILE [options]
 

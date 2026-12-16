@@ -45,7 +45,10 @@ const DEVICE_NAMESPACE: Uuid = Uuid::from_u128(0x0a85_5eb0_9127_4acf_b265_3999_2
 // CLI sends this version in both its User-Agent and Bitwarden-Client-Version.
 const BITWARDEN_CLI_VERSION: &str = "2026.6.0";
 
+mod portable;
 pub struct Session {
+    portable: portable::State,
+
     runtime: Runtime,
     client: Client,
     source: Source,
@@ -232,7 +235,7 @@ struct IdentitySuccessResponse {
     user_decryption_options: UserDecryptionResponseModel,
 }
 
-#[derive(Clone, Deserialize)]
+#[derive(Clone, Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Endpoints {
     vault_url: String,
@@ -270,49 +273,27 @@ pub fn login(request: &[u8]) -> Result<LoginOutcome> {
         .context("master password is not valid UTF-8")?
         .to_owned();
     let normalized_email = input.email.trim().to_lowercase();
-    let device_identifier = Uuid::new_v5(
-        &DEVICE_NAMESPACE,
-        format!("{}\n{}", input.endpoints.vault_url, normalized_email).as_bytes(),
-    )
-    .to_string();
-    let settings = ClientSettings {
-        identity_url: input.endpoints.identity_url.clone(),
-        api_url: input.endpoints.api_url.clone(),
-        user_agent: bitwarden_cli_user_agent(),
-        device_type: platform_device_type(),
-        device_identifier: Some(device_identifier.clone()),
-        bitwarden_client_version: Some(BITWARDEN_CLI_VERSION.to_owned()),
-        bitwarden_package_type: None,
+    let client_id = if input.device_verification_code.is_empty() {
+        "web"
+    } else {
+        "cli"
     };
-    let token_handler = bitwarden_auth::token_management::PasswordManagerTokenHandler::default();
-    let client = Client::builder()
-        .with_settings(settings)
-        .with_token_handler(Arc::new(token_handler.clone()))
-        .with_middleware(vec![Arc::new(SyncCompatibilityMiddleware)])
-        .build();
-    let runtime = Runtime::new().context("create Bitwarden async runtime")?;
+    let (session, token_handler) =
+        build_session(&input.endpoints, normalized_email.clone(), client_id)?;
+    let runtime = &session.runtime;
+    let client = &session.client;
     if !input.device_verification_code.is_empty() {
         runtime
             .block_on(login_new_device(
-                &client,
+                client,
                 &token_handler,
                 &normalized_email,
                 &password,
                 &input.device_verification_code,
-                &device_identifier,
+                &device_id(&input.endpoints, &normalized_email),
             ))
             .context("verify new device")?;
-        return Ok(LoginOutcome::Authenticated(Box::new(Session {
-            runtime,
-            client,
-            source: Source {
-                server: input.endpoints.vault_url.clone(),
-                email: normalized_email,
-            },
-            attachments: Mutex::new(HashMap::new()),
-            ciphers: Mutex::new(HashMap::new()),
-            views: Mutex::new(HashMap::new()),
-        })));
+        return Ok(LoginOutcome::Authenticated(Box::new(session)));
     }
     let response = match runtime.block_on(client.auth().login_password(&PasswordLoginRequest {
         email: normalized_email.clone(),
@@ -362,18 +343,63 @@ pub fn login(request: &[u8]) -> Result<LoginOutcome> {
     if !response.authenticated {
         bail!("Bitwarden rejected the login request");
     }
-    Ok(LoginOutcome::Authenticated(Box::new(Session {
-        runtime,
-        client,
-        source: Source {
-            server: input.endpoints.vault_url.clone(),
-            email: normalized_email,
-        },
-        attachments: Mutex::new(HashMap::new()),
-        ciphers: Mutex::new(HashMap::new()),
-        views: Mutex::new(HashMap::new()),
-    })))
+    Ok(LoginOutcome::Authenticated(Box::new(session)))
 }
+
+fn device_id(endpoints: &Endpoints, email: &str) -> String {
+    Uuid::new_v5(
+        &DEVICE_NAMESPACE,
+        format!("{}\n{}", endpoints.vault_url, email).as_bytes(),
+    )
+    .to_string()
+}
+
+fn build_session(
+    endpoints: &Endpoints,
+    normalized_email: String,
+    client_id: &str,
+) -> Result<(
+    Session,
+    bitwarden_auth::token_management::PasswordManagerTokenHandler,
+)> {
+    let device_identifier = device_id(endpoints, &normalized_email);
+    let settings = ClientSettings {
+        identity_url: endpoints.identity_url.clone(),
+        api_url: endpoints.api_url.clone(),
+        user_agent: bitwarden_cli_user_agent(),
+        device_type: platform_device_type(),
+        device_identifier: Some(device_identifier.clone()),
+        bitwarden_client_version: Some(BITWARDEN_CLI_VERSION.to_owned()),
+        bitwarden_package_type: None,
+    };
+    let token_handler = bitwarden_auth::token_management::PasswordManagerTokenHandler::default();
+    let registry = bitwarden_state::registry::StateRegistry::new_with_memory_db();
+    let portable = portable::State::new(&registry, endpoints.clone(), client_id)?;
+    let client = Client::builder()
+        .with_state(registry)
+        .with_settings(settings)
+        .with_token_handler(Arc::new(token_handler.clone()))
+        .with_middleware(vec![Arc::new(SyncCompatibilityMiddleware)])
+        .build();
+    let runtime = Runtime::new().context("create Bitwarden async runtime")?;
+    Ok((
+        Session {
+            portable,
+            runtime,
+            client,
+            source: Source {
+                server: endpoints.vault_url.clone(),
+                email: normalized_email,
+            },
+            attachments: Mutex::default(),
+            ciphers: Mutex::default(),
+            views: Mutex::default(),
+        },
+        token_handler,
+    ))
+}
+
+pub use portable::{restore, save};
 
 async fn login_new_device(
     client: &Client,
@@ -510,7 +536,14 @@ async fn sync_async(session: &Session) -> Result<Vec<u8>> {
         .sync_api()
         .get(None)
         .await
-        .context("request full sync")?;
+        .map_err(|error| match error {
+            bitwarden_api_base::ApiError::Response(ref response)
+                if response.status == reqwest::StatusCode::UNAUTHORIZED =>
+            {
+                anyhow!("invalid or expired session. Run 'bwkp login' again")
+            }
+            _ => anyhow!(error).context("request full sync"),
+        })?;
     initialize_organizations(&session.client, &response).await?;
 
     let profile = response.profile.as_deref();
@@ -520,7 +553,7 @@ async fn sync_async(session: &Session) -> Result<Vec<u8>> {
             .internal
             .init_user_id(UserId::new(id))
             .await
-            .context("initialize synced user ID")?;
+            .map_err(|_| anyhow!("Invalid session account. Run 'bwkp login' again."))?;
     }
     let user_id = profile
         .and_then(|value| value.id)
