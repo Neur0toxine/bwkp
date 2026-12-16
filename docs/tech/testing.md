@@ -41,3 +41,9 @@ by its integration/e2e behavior because line coverage across cgo and C++/Rust
 static libraries would be misleading. Every native build also checks the
 uncompressed executable's dependency table before optional UPX packing, so
 compression cannot disguise an unexpected shared-library dependency.
+
+Session tests run login with authenticator verification, then use the same
+base64 value in separate export processes through both the environment and
+the flag. The fixture moves the saved access-token expiry into the past to
+exercise renewal. A rejected refresh must leave the previous KDBX unchanged.
+A separate destination session exercises import with only the input path.

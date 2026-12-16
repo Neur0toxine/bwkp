@@ -38,7 +38,7 @@ func TestExportAndImport(t *testing.T) {
 	})
 
 	environment.enableTOTP(t)
-	database := environment.exportSource(t)
+	database := environment.scheduledExport(t)
 	environment.addUnsupportedEntry(t, database)
 
 	if !t.Run("exported database contains mapped vault data", func(t *testing.T) {
@@ -87,7 +87,9 @@ func TestExportAndImport(t *testing.T) {
 	t.Cleanup(func() { environment.logout(t, environment.importData) })
 
 	if !t.Run("initial import creates items and folders", func(t *testing.T) {
-		output := environment.importVault(t, session, database, "skip")
+		key := environment.reusableSession(t, destinationEmail)
+		output := environment.run(t, nil, []string{"BWKP_SESSION=" + key}, filepath.Join(environment.root, "dist", "bwkp"), "import", "--input", database)
+		environment.bw(t, environment.importData, nil, "--session", session, "sync")
 		if !strings.Contains(output, "9 created") {
 			t.Errorf("initial import output does not report 9 created items:\n%s", output)
 		}

@@ -179,3 +179,39 @@ func allZero(values []byte) bool {
 	}
 	return true
 }
+
+type portableFake struct {
+	fakeSession
+	closed bool
+}
+
+func (s *portableFake) Save(context.Context) ([]byte, error) { return []byte("state"), nil }
+func (s *portableFake) Close() error                         { s.closed = true; return nil }
+
+type portableClient struct {
+	bwapi.Client
+	session *portableFake
+}
+
+func (c portableClient) Login(context.Context, bwapi.LoginRequest) (bwapi.Session, error) {
+	return c.session, nil
+}
+func (c portableClient) Restore(_ context.Context, data []byte) (bwapi.Session, error) {
+	if string(data) != "state" {
+		return nil, errors.New("bad state")
+	}
+	return c.session, nil
+}
+func TestLoginAndRestore(t *testing.T) {
+	c := portableClient{session: &portableFake{}}
+	password := []byte("test")
+	state, err := Login(t.Context(), c, bwapi.LoginRequest{MasterPassword: password}, nil, nil)
+	if err != nil || !c.session.closed || !bytes.Equal(password, make([]byte, len(password))) {
+		t.Fatal("login cleanup failed")
+	}
+	c.session = &portableFake{}
+	session, err := loginSession(t.Context(), c, bwapi.LoginRequest{SessionData: state}, nil, nil)
+	if err != nil || session != c.session || !bytes.Equal(state, make([]byte, len(state))) {
+		t.Fatal("restoration failed")
+	}
+}

@@ -23,3 +23,12 @@
   request fails partway through, inspect the destination vault and rerun with an
   appropriate `--conflict` policy; the default `skip` avoids recreating exact
   matches.
+
+## Invalid or expired session
+
+Pass only the base64 value from the first line of `bwkp login`. Remove the
+`Session: ` prefix and any extra text. Check that the job has no stale
+`--session` argument overriding `BWKP_SESSION` and no account flags selecting
+password login. If the server rejects the session, log in again and replace
+the job secret. Use the same KeePass password to keep opening existing backups.
+Do not include the session in a bug report.

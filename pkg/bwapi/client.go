@@ -27,6 +27,7 @@ type Endpoints struct {
 }
 
 type LoginRequest struct {
+	SessionData            []byte    `json:"-"`
 	Endpoints              Endpoints `json:"endpoints"`
 	Email                  string    `json:"email"`
 	MasterPassword         []byte    `json:"masterPassword"`
@@ -123,4 +124,11 @@ func normalizeURL(value string) (string, error) {
 		return "", errors.New("URL must contain only scheme, host, port, and optional path")
 	}
 	return strings.TrimRight(parsed.String(), "/"), nil
+}
+
+type SessionRestorer interface {
+	Restore(context.Context, []byte) (Session, error)
+}
+type SessionSaver interface {
+	Save(context.Context) ([]byte, error)
 }

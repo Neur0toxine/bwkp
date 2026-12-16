@@ -1,9 +1,10 @@
 # Usage
 
-Both commands accept `--help`, `-help`, and `-h`. Help exits successfully and
+`login`, `export`, and `import` accept `--help`, `-help`, and `-h`. Help exits successfully and
 prints invocation forms, all options and defaults, and examples:
 
 ```text
+bwkp login --help
 bwkp export --help
 bwkp import --help
 ```
@@ -70,12 +71,12 @@ For Vaultwarden, provide its externally reachable base URL:
 bwkp export --server https://vault.example.com --email alice@example.com --output vault.kdbx
 ```
 
-Each invocation performs password login, requests an authenticator TOTP when
+Without a session, export performs password login, requests an authenticator TOTP when
 the server requires it, and handles Bitwarden new-device verification by
 warning that the extra check is required and prompting for the code sent to the
 login email. It then synchronizes the complete vault, downloads and decrypts
 attachments in memory, writes an encrypted candidate, reopens it through
-KeePassXC, then atomically installs the requested file. No session is reused.
+KeePassXC, then atomically installs the requested file.
 
 Interactive terminals show progress for vault and attachment downloads, entry
 conversion, and encrypted database writing. Progress is automatically
@@ -143,7 +144,7 @@ without embedding attachment bytes.
 
 ## Credentials and non-interactive use
 
-Both export and import prompt for the Bitwarden master password, an
+With password login, both export and import prompt for the Bitwarden master password, an
 authenticator code when required, and the KDBX password. Import asks for the
 password of the input database; export asks for the password to set on the new
 database.
@@ -152,6 +153,52 @@ Use `--master-password-file`, `--totp-file`, and
 `--database-password-file`. The program rejects secret files readable by group
 or other users on Unix. `--key-file` adds an existing KeePass key file;
 `--key-file-only` omits the database password.
+
+### Reusable sessions
+
+Run one of these commands in a private terminal.
+
+```sh
+bwkp login --region eu --email alice@example.com
+bwkp login --server https://vault.example.com --email alice@example.com
+```
+
+Login always authenticates afresh, including any authenticator or device
+challenge. Choose and confirm a separate KeePass password, or supply
+`--database-password-file`. Keep this password available independently so
+you can open backups even after the session expires.
+
+Store only the base64 value following `Session: ` in a secret manager.
+Have the scheduler inject it into the job as `BWKP_SESSION`. Run the desired
+command with no terminal or additional credentials.
+
+```sh
+bwkp export --output vault.kdbx --force --no-progress
+bwkp import --input vault.kdbx --no-progress
+```
+
+Use `--force` only to replace an existing backup. Import uses the usual
+conflict policy (default `skip`). Progress suppression leaves errors,
+warnings, and summaries visible.
+
+- With a session, you can omit `--server` and `--region`. If you supply one,
+  it must match the saved vault URL. For example, with `BWKP_SESSION` set,
+  `bwkp export --server https://vault.example.com --output vault.kdbx`
+  checks the server before exporting without an email or password prompt.
+- Explicit `--email`, master password, TOTP, CA or advanced endpoint override
+  flags select password login and require complete login arguments.
+- Otherwise `--session VALUE` takes precedence over `BWKP_SESSION`. Prefer
+  environment injection because arguments can appear in history and process lists.
+- `--database-password-file` overrides the embedded password for one run.
+  Supply `--key-file` separately when needed. Use `--key-file-only` to omit
+  the password. Key files are never included in the session.
+
+**Base64 is reversible.** The session grants vault access and contains the
+database password. Use only a trusted session and keep it out of logs.
+The SDK renews access tokens in memory. If the server revokes, expires,
+or replaces the original refresh token, run `bwkp login` again and replace
+the job secret. Transfers never update the supplied value or prompt on
+session rejection.
 
 ## Export database settings
 
@@ -174,11 +221,12 @@ Endpoint and account options:
 - `--api-url URL` and `--identity-url URL`: advanced endpoint overrides.
 - `--ca-cert FILE`: trust an additional PEM certificate authority for a
   self-hosted server.
-- `--email EMAIL`: account email (required).
+- `--email EMAIL`: account email (required for password login).
 - `--output FILE`: destination `.kdbx` file (required).
 
 Credential and output options:
 
+- `--session VALUE` or `BWKP_SESSION` resumes a [saved session](#reusable-sessions).
 - `--master-password-file FILE`, `--totp-file FILE`, and
   `--database-password-file FILE`: read secrets from protected files.
 - `--key-file FILE`: add an existing KeePass key file.
@@ -202,7 +250,7 @@ platform, KeePassXC version, and Bitwarden SDK version.
 
 ## Import option reference
 
-Import accepts the same endpoint, account, CA certificate, secret file, key
+Import accepts the same session, endpoint, account, CA certificate, secret file, key
 file, `--key-file-only`, `--no-progress`, `--append-source`, and `--allow-lossy`
 options documented above. Import-specific options are:
 

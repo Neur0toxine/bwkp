@@ -56,7 +56,7 @@ sequenceDiagram
     participant BW as Bitwarden Rust SDK
     participant KP as KeePassXC core
     User->>Go: export flags + secrets
-    Go->>BW: password login
+    Go->>BW: password login or restore session
     BW-->>Go: authenticated or additional verification required
     opt New-device email verification
         Go-->>User: warning + verification-code prompt
@@ -89,7 +89,7 @@ sequenceDiagram
     User->>Go: import flags + secrets
     Go->>KP: decrypt and parse KDBX
     Go->>Go: deterministic conversion and conflict plan
-    Go->>BW: password login
+    Go->>BW: password login or restore session
     BW-->>Go: authenticated or additional verification required
     opt New-device email verification
         Go-->>User: warning + verification-code prompt
@@ -107,3 +107,14 @@ sequenceDiagram
 The conversion and conflict plan is completed before the first remote mutation.
 The import then applies that plan in stable order. Unlike export, import does
 not create a local output file.
+
+## Session lifecycle
+
+The CLI wraps the native snapshot and KDBX password in a versioned base64
+envelope. Go passes only the snapshot through the length-delimited Rust ABI.
+The SDK uses an in-memory state registry. Login obtains the wrapped private
+key from the authenticated profile. Restoration reconstructs the SDK client
+with the saved endpoints and user ID, initializes user crypto from the
+unlocked key, and restores the original OAuth client ID and token expiry.
+Sync repopulates organization keys and item caches. Closing a handle releases
+the local client without revoking the remote session.
