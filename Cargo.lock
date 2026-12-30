@@ -690,6 +690,7 @@ dependencies = [
  "bitwarden-collections",
  "bitwarden-core",
  "bitwarden-crypto",
+ "bitwarden-state",
  "bitwarden-vault",
  "chrono",
  "http",
@@ -721,6 +722,7 @@ version = "0.1.0"
 dependencies = [
  "bwkp-bw",
  "serde_json",
+ "zeroize",
 ]
 
 [[package]]

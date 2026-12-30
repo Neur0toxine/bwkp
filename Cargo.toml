@@ -17,6 +17,7 @@ bitwarden-api-base = { git = "https://github.com/bitwarden/sdk-internal.git", re
 bitwarden-auth = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b865d1db0025d9d12bea871a3a131c05aaeed205" }
 bitwarden-collections = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b865d1db0025d9d12bea871a3a131c05aaeed205" }
 bitwarden-core = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b865d1db0025d9d12bea871a3a131c05aaeed205", features = ["internal"] }
+bitwarden-state = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b865d1db0025d9d12bea871a3a131c05aaeed205" }
 bitwarden-crypto = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b865d1db0025d9d12bea871a3a131c05aaeed205" }
 bitwarden-vault = { git = "https://github.com/bitwarden/sdk-internal.git", rev = "b865d1db0025d9d12bea871a3a131c05aaeed205" }
 chrono = { version = "0.4.41", features = ["serde"] }

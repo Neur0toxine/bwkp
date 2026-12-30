@@ -20,6 +20,7 @@ permissions:
   attestations: write
 env:
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+  CRON_IMAGE: ghcr.io/neur0toxine/bwkp-cron
 jobs:
   prepare:
     runs-on: ubuntu-24.04
@@ -41,6 +42,11 @@ jobs:
 
   build:
     needs: prepare
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -87,6 +93,19 @@ jobs:
           cp "dist/${{ matrix.binary }}" package/bwkp
           cp README.md LICENSE.md package/
           tar -C package -czf "bwkp_${RELEASE_TAG}_${{ matrix.target }}.tar.gz" .
+      - name: Build, test and push the native cron image
+        if: matrix.target == 'linux-amd64' || matrix.target == 'linux-arm64'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          export BWKP_IMAGE="$CRON_IMAGE:$RELEASE_TAG-$TARGET"
+          BWKP_CRON_ARTIFACT=dist go tool mage cronImage
+          docker run --rm "$BWKP_IMAGE" version | grep -F "bwkp ${RELEASE_TAG#v} ($(git rev-parse HEAD),"
+          docker run --rm --entrypoint supercronic "$BWKP_IMAGE" -version
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$BWKP_IMAGE"
       - uses: actions/attest-build-provenance@v2
         with: {subject-path: "bwkp_*.tar.gz"}
       - name: Upload archive to the draft release
@@ -109,7 +128,7 @@ jobs:
             cc: gcc
             cxx: g++
             packages: >-
-              mingw-w64-i686-toolchain mingw-w64-i686-cmake mingw-w64-i686-ninja mingw-w64-i686-python
+              mingw-w64-i686-toolchain mingw-w64-i686-cmake mingw-w64-i686-ninja mingw-w64-x86_64-python
           - runner: windows-2025
             target: windows-amd64
             goarch: amd64
@@ -171,6 +190,9 @@ jobs:
   checksums:
     needs: [build, build-windows]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v7
         with: {ref: master}
@@ -206,6 +228,19 @@ jobs:
           git add Casks/bwkp.rb
           git commit -m "chore: update Homebrew cask for $VERSION [skip ci]"
           git push origin HEAD:master
+      - name: Publish and verify the multi-platform cron image
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="$CRON_IMAGE:$RELEASE_TAG"
+          docker buildx imagetools create --tag "$image" "$image-linux-amd64" "$image-linux-arm64"
+          docker buildx imagetools inspect --raw "$image" | jq -e '
+            [.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64", "linux/arm64"]'
+          if [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            docker buildx imagetools create --tag "$CRON_IMAGE:latest" "$image"
+          fi
       - name: Publish the completed release
         env:
           GH_TOKEN: ${{ github.token }}

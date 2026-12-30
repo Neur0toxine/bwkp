@@ -118,8 +118,17 @@ func (s *nativeSession) CreateFolder(ctx context.Context, name string) (bw.Folde
 	return folder, nil
 }
 
+// The Rust adapter expects an absent folderId for an unfiled item.
+// An empty string would be parsed as a UUID.
+type itemMutation struct {
+	Action   string  `json:"action"`
+	ID       string  `json:"id,omitzero"`
+	Item     bw.Item `json:"item"`
+	FolderID string  `json:"folderId,omitzero"`
+}
+
 func (s *nativeSession) CreateItem(ctx context.Context, item bw.Item, folderID string) (string, error) {
-	payload, err := s.mutate(ctx, map[string]any{"action": "createItem", "item": item, "folderId": folderID})
+	payload, err := s.mutate(ctx, itemMutation{Action: "createItem", Item: item, FolderID: folderID})
 	if err != nil {
 		return "", err
 	}
@@ -127,7 +136,7 @@ func (s *nativeSession) CreateItem(ctx context.Context, item bw.Item, folderID s
 }
 
 func (s *nativeSession) UpdateItem(ctx context.Context, id string, item bw.Item, folderID string) error {
-	_, err := s.mutate(ctx, map[string]any{"action": "updateItem", "id": id, "item": item, "folderId": folderID})
+	_, err := s.mutate(ctx, itemMutation{Action: "updateItem", ID: id, Item: item, FolderID: folderID})
 	return err
 }
 
@@ -222,4 +231,42 @@ func (s *nativeSession) currentHandle() (native.Handle, error) {
 		return 0, errors.New("session is closed")
 	}
 	return s.handle, nil
+}
+
+func (*NativeClient) Restore(ctx context.Context, data []byte) (Session, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	handle, err := native.Restore(data)
+	if err != nil {
+		return nil, err
+	}
+	return &nativeSession{handle: handle}, nil
+}
+
+func (s *nativeSession) Save(ctx context.Context) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.handle == 0 {
+		return nil, errors.New("session is closed")
+	}
+	return native.Save(s.handle)
+}
+
+// CheckSessionTarget treats the supplied vault URL as a constraint. Never redirect
+// a saved session's credentials to a server supplied on the command line.
+func CheckSessionTarget(data []byte, vaultURL string) error {
+	var snapshot struct {
+		Endpoints Endpoints `json:"endpoints"`
+	}
+	if json.Unmarshal(data, &snapshot) != nil || snapshot.Endpoints.VaultURL == "" {
+		return errors.New("invalid or expired session. Run 'bwkp login' again")
+	}
+	if snapshot.Endpoints.VaultURL != vaultURL {
+		return errors.New("session does not match the requested server or region")
+	}
+	return nil
 }

@@ -15,3 +15,5 @@ func verifyKDBX(string, []byte) error                { return ErrUnavailable }
 func readKDBX(string, []byte) ([]byte, error)        { return nil, ErrUnavailable }
 func keepassXCVersion() string                       { return "unavailable" }
 func bitwardenSDKVersion() string                    { return "unavailable" }
+func Restore([]byte) (Handle, error)                 { return 0, ErrUnavailable }
+func Save(Handle) ([]byte, error)                    { return nil, ErrUnavailable }

@@ -37,6 +37,7 @@ unsafe fn set_error(output: *mut Buffer, error: impl std::fmt::Display) -> i32 {
 pub unsafe extern "C" fn bwkp_buffer_free(buffer: Buffer) {
     if !buffer.ptr.is_null() {
         unsafe {
+            zeroize::Zeroize::zeroize(slice::from_raw_parts_mut(buffer.ptr, buffer.len));
             drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(
                 buffer.ptr, buffer.len,
             )))
@@ -91,6 +92,38 @@ pub unsafe extern "C" fn bwkp_login(
             unsafe { set_error(error, "native Bitwarden login panicked") };
             0
         }
+    }
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+/// The input must reference its declared length. The error buffer must be writable or null.
+pub unsafe extern "C" fn bwkp_restore(ptr: *const u8, len: usize, error: *mut Buffer) -> usize {
+    match std::panic::catch_unwind(|| bwkp_bw::restore(unsafe { bytes(ptr, len) })) {
+        Ok(Ok(session)) => Box::into_raw(session) as usize,
+        _ => {
+            unsafe { set_error(error, "invalid or expired session. Run 'bwkp login' again") };
+            0
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+/// # Safety
+/// `handle` must be a live session returned by `bwkp_login`; output pointers must be writable or null.
+pub unsafe extern "C" fn bwkp_save(handle: usize, output: *mut Buffer, error: *mut Buffer) -> i32 {
+    let Some(session) = (unsafe { (handle as *const bwkp_bw::Session).as_ref() }) else {
+        return unsafe { set_error(error, "invalid session") };
+    };
+    match std::panic::catch_unwind(AssertUnwindSafe(|| bwkp_bw::save(session))) {
+        Ok(Ok(value)) => {
+            if !output.is_null() {
+                unsafe { *output = Buffer::from_vec(value) };
+            }
+            0
+        }
+        Ok(Err(value)) => unsafe { set_error(error, value) },
+        Err(_) => unsafe { set_error(error, "native Bitwarden session serialization panicked") },
     }
 }
 
@@ -222,5 +255,26 @@ mod tests {
         let buffer = Buffer::from_vec(value);
         assert_eq!(unsafe { bytes(buffer.ptr, buffer.len) }, b"login error");
         unsafe { bwkp_buffer_free(buffer) };
+    }
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::*;
+
+    #[test]
+    fn malformed_snapshot_returns_only_a_safe_error() {
+        let data = br#"{"email":"sensitive-fixture"}"#;
+        let mut error = Buffer {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+        };
+        unsafe {
+            assert_eq!(bwkp_restore(data.as_ptr(), data.len(), &mut error), 0);
+            let message = std::str::from_utf8(bytes(error.ptr, error.len)).unwrap();
+            assert!(message.contains("bwkp login"));
+            assert!(!message.contains("sensitive-fixture"));
+            bwkp_buffer_free(error);
+        }
     }
 }

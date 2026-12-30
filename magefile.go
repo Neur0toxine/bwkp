@@ -166,20 +166,40 @@ func stageRustLibrary() error {
 
 // Image builds the runtime container image, preferring Podman over Docker.
 func Image() error {
+	return buildImage("runtime", "bwkp")
+}
+
+// CronImage builds the scheduled backup image. CI can supply the native Linux artifact.
+func CronImage() error {
+	return buildImage("cron", "bwkp-cron")
+}
+
+func buildImage(target, name string) error {
 	engine, err := containerEngine()
 	if err != nil {
 		return err
 	}
 	version := envOr("VERSION", "dev")
-	image := envOr("BWKP_IMAGE", "bwkp:"+version)
+	image := envOr("BWKP_IMAGE", name+":"+version)
 	arguments := []string{
-		"--target", "runtime",
+		"--target", target,
 		"--tag", image,
 		"--build-arg", "VERSION=" + version,
 		"--build-arg", "COMMIT=" + envOr("COMMIT", "unknown"),
 		"--build-arg", "BUILD_DATE=" + envOr("BUILD_DATE", "unknown"),
-		".",
 	}
+	if target == "cron" {
+		// Prefer the same engine as the Compose and scheduler tests.
+		if _, err := exec.LookPath("docker"); err == nil {
+			engine = "docker"
+		}
+		arguments = append(arguments, "--pull")
+		if path := os.Getenv("BWKP_CRON_ARTIFACT"); path != "" {
+			// BuildKit can replace the artifact stage with a named local context.
+			arguments = append(arguments, "--build-context", "artifact="+path)
+		}
+	}
+	arguments = append(arguments, ".")
 	if engine == "podman" {
 		return sh.RunV(engine, append([]string{"build"}, arguments...)...)
 	}
@@ -493,6 +513,13 @@ func (Test) Unit() error {
 func (Test) Native() error {
 	mg.Deps(Build)
 	return sh.RunV("go", "test", "-tags", "native", "./...")
+}
+
+// Cron builds the image and exercises the wrapper and scheduler without a vault.
+func (Test) Cron() error {
+	mg.Deps(CronImage)
+	image := envOr("BWKP_IMAGE", "bwkp-cron:"+envOr("VERSION", "dev"))
+	return sh.RunWithV(map[string]string{"BWKP_IMAGE": image}, "bash", "test/cron/test.sh")
 }
 
 func (Test) E2E() error {

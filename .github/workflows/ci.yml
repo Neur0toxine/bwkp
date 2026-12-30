@@ -93,6 +93,12 @@ jobs:
           go tool mage build
           file dist/bwkp
           dist/bwkp version
+      - if: matrix.goarch != '386'
+        env:
+          BWKP_CRON_ARTIFACT: dist
+        run: |
+          shellcheck build/bwkp-cron.sh test/cron/*
+          go tool mage test:cron
 
   macos:
     strategy:
@@ -128,7 +134,7 @@ jobs:
             cc: gcc
             cxx: g++
             packages: >-
-              mingw-w64-i686-toolchain mingw-w64-i686-cmake mingw-w64-i686-ninja mingw-w64-i686-python
+              mingw-w64-i686-toolchain mingw-w64-i686-cmake mingw-w64-i686-ninja mingw-w64-x86_64-python
           - runner: windows-2025
             goarch: amd64
             rust-target: x86_64-pc-windows-gnu
@@ -189,4 +195,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install --yes keepassxc sqlite3 openssh-client binutils cmake curl file g++ make pkg-config python3
-      - run: go tool mage test:e2e
+      - env:
+          BWKP_CRON_ARTIFACT: dist
+          BWKP_CRON_TEST_IMAGE: bwkp-cron:dev
+        run: go tool mage build cronImage test:e2e

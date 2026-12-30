@@ -337,21 +337,15 @@ func (environment *testEnvironment) enableTOTP(t *testing.T) {
 	environment.writeSecret(t, environment.totpFile, generateTOTP(t, totpSecret, time.Now()))
 }
 
-func (environment *testEnvironment) exportSource(t *testing.T) string {
-	t.Helper()
-	path := filepath.Join(environment.output, "vault.kdbx")
-	environment.run(t, nil, nil, filepath.Join(environment.root, "dist", "bwkp"), "export", "--server", environment.server, "--email", sourceEmail, "--output", path, "--master-password-file", environment.masterFile, "--database-password-file", environment.databaseFile, "--totp-file", environment.totpFile, "--append-source", "--kdf-memory-kib", "8192", "--kdf-parallelism", "1", "--kdf-iterations", "10")
-	return path
-}
-
 func (environment *testEnvironment) addUnsupportedEntry(t *testing.T, database string) {
 	t.Helper()
-	output, err := environment.command(t, strings.NewReader(databasePassword+"\n"), nil, "keepassxc-cli", "add", "-q", "--notes", "Unsupported KeePassXC data preserved as a note.", database, "Personal/Unfiled/Unsupported KeePassXC Entry")
+	// A root entry must be created without a destination folder.
+	output, err := environment.command(t, strings.NewReader(databasePassword+"\n"), nil, "keepassxc-cli", "add", "-q", "--notes", "Unsupported KeePassXC data preserved as a note.", database, "Unsupported KeePassXC Entry")
 	if err == nil {
 		return
 	}
 	listing := environment.keepass(t, "ls", "-q", "-R", "-f", database)
-	if !strings.Contains(listing, "Personal/Unfiled/Unsupported KeePassXC Entry") {
+	if !strings.Contains(listing, "Unsupported KeePassXC Entry") {
 		t.Fatalf("add unsupported KeePassXC entry: %v\n%s", err, output)
 	}
 }

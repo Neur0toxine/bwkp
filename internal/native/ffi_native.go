@@ -29,6 +29,8 @@ typedef struct {
 void bwkp_buffer_free(bwkp_buffer buffer);
 const char *bwkp_bitwarden_sdk_version(void);
 uintptr_t bwkp_login(const uint8_t *request_ptr, size_t request_len, bwkp_buffer *output, bwkp_buffer *error);
+uintptr_t bwkp_restore(const uint8_t *ptr, size_t len, bwkp_buffer *error);
+int32_t bwkp_save(uintptr_t handle, bwkp_buffer *output, bwkp_buffer *error);
 int32_t bwkp_sync(uintptr_t handle, bwkp_buffer *output, bwkp_buffer *error);
 int32_t bwkp_download_attachment(uintptr_t handle, const uint8_t *request_ptr, size_t request_len, bwkp_buffer *output, bwkp_buffer *error);
 int32_t bwkp_mutate(uintptr_t handle, const uint8_t *request_ptr, size_t request_len, bwkp_buffer *output, bwkp_buffer *error);
@@ -199,4 +201,18 @@ func freeBuffer(buffer C.bwkp_buffer) {
 	if buffer.ptr != nil {
 		C.bwkp_buffer_free(buffer)
 	}
+}
+func Restore(data []byte) (Handle, error) {
+	var nativeError C.bwkp_buffer
+	handle := C.bwkp_restore(bytePointer(data), C.size_t(len(data)), &nativeError)
+	return Handle(handle), takeError(nativeError)
+}
+func Save(handle Handle) ([]byte, error) {
+	var output, nativeError C.bwkp_buffer
+	code := C.bwkp_save(C.uintptr_t(handle), &output, &nativeError)
+	if err := resultError(code, nativeError); err != nil {
+		freeBuffer(output)
+		return nil, err
+	}
+	return takeBuffer(output), nil
 }

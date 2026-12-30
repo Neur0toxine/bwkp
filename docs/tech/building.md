@@ -59,9 +59,12 @@ brew install cmake pkgconf
 
 Windows releases use MSYS2's MINGW32, MINGW64, and CLANGARM64 environments for
 32-bit x86, x86-64, and ARM64 respectively. Install the matching prefixed
-toolchain, CMake, Ninja, and Python packages, then set `GOARCH`, `CC`, `CXX`,
-and `CARGO_BUILD_TARGET` as shown in the release workflow. CLANGARM64 uses
-MSYS2's `qt5-static` package. Mage builds the reduced Qt target from source
+toolchain, CMake, and Ninja packages. For MINGW32, install `mingw-w64-x86_64-python`
+on the x86-64 build host to run Botan's scripts. The compiler still targets
+32-bit x86. For MINGW64 and CLANGARM64, install the matching Python package.
+Set `GOARCH`, `CC`, `CXX`, and `CARGO_BUILD_TARGET` as shown in the release
+workflow. CLANGARM64 uses MSYS2's `qt5-static` package.
+Mage builds the reduced Qt target from source
 on MINGW32 and MINGW64. Botan, Argon2, and zlib are source-built for all
 three targets.
 
@@ -220,6 +223,25 @@ Host builds are faster for repeated development because compiler caches and
 debugging tools are directly available. Containerization does not change the
 secret-handling rules: mount only the required secret files and output
 directory, and never bake credentials or decrypted vault data into an image.
+
+### Scheduled backup image
+
+`go tool mage cronImage` builds the `cron` target as `bwkp-cron:dev` by default.
+It accepts the same version metadata and `BWKP_IMAGE` override as `image`.
+The target uses `alpine:latest`, the static Linux binary, CA certificates,
+timezone data, BusyBox (including `flock`) and Supercronic. When updating
+Supercronic, update both SHA-256 digests from its upstream release assets.
+
+On Linux amd64 or arm64, reuse a local native build with Docker Buildx:
+
+```sh
+go tool mage build
+BWKP_CRON_ARTIFACT=dist go tool mage cronImage
+```
+
+The named context replaces the `artifact` stage. Supply a directory containing a
+trusted executable named `bwkp` for the same Linux architecture as the builder.
+See the [Docker backup guide](../user/docker-backups.md) for runtime settings.
 
 ## Troubleshooting
 

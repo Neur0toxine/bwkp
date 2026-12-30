@@ -14,6 +14,7 @@ bitwarden-api-base.workspace = true
 bitwarden-auth.workspace = true
 bitwarden-collections.workspace = true
 bitwarden-core.workspace = true
+bitwarden-state.workspace = true
 bitwarden-crypto.workspace = true
 bitwarden-vault.workspace = true
 chrono.workspace = true

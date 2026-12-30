@@ -1,0 +1,17 @@
+#!/bin/sh
+# Fake export for the isolated wrapper tests. Never use live credentials here.
+set -eu
+[ "$1" = export ] && [ "$2" = --no-progress ] && [ "$3" = --output ] || exit 1
+[ "$BWKP_SESSION" = fixture ] || exit 1
+if [ -n "${BWKP_DATABASE_PASSWORD:-}" ]; then
+    [ "$#" = 6 ] && [ "$5" = --database-password-file ] && [ "$6" = /dev/stdin ] || exit 1
+    [ "$(cat "$6")" = "$BWKP_DATABASE_PASSWORD" ] || exit 1
+else
+    [ "$#" = 4 ] || exit 1
+fi
+echo 'private fixture warning' >&2
+case ${FAKE_EXPORT:-} in
+    fail) exit 1 ;;
+    wait) touch /backups/running; sleep 6 ;;
+esac
+echo fixture > "$4"
