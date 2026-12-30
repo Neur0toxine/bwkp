@@ -4,6 +4,7 @@ package bwapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -11,6 +12,30 @@ import (
 	"github.com/Neur0toxine/bwkp/internal/native"
 	"github.com/Neur0toxine/bwkp/pkg/dto/bw"
 )
+
+func TestItemMutationFolderID(t *testing.T) {
+	const folderID = "9ab1d9a3-4f3f-4d66-8bc0-807c550b494e"
+	for _, action := range []string{"createItem", "updateItem"} {
+		for _, folder := range []string{"", folderID} {
+			request := itemMutation{Action: action, FolderID: folder}
+			if action == "updateItem" {
+				request.ID = "34555e44-c6aa-422c-a4b3-e5e2e397e6f4"
+			}
+			payload, err := json.Marshal(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(payload, &fields); err != nil {
+				t.Fatal(err)
+			}
+			got, present := fields["folderId"]
+			if present != (folder != "") || (present && string(got) != `"`+folder+`"`) {
+				t.Errorf("%s with folder %q sent folderId %s", action, folder, got)
+			}
+		}
+	}
+}
 
 func TestDecodeLoginChallenge(t *testing.T) {
 	tests := []struct {

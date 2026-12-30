@@ -118,8 +118,17 @@ func (s *nativeSession) CreateFolder(ctx context.Context, name string) (bw.Folde
 	return folder, nil
 }
 
+// The Rust adapter expects an absent folderId for an unfiled item.
+// An empty string would be parsed as a UUID.
+type itemMutation struct {
+	Action   string  `json:"action"`
+	ID       string  `json:"id,omitzero"`
+	Item     bw.Item `json:"item"`
+	FolderID string  `json:"folderId,omitzero"`
+}
+
 func (s *nativeSession) CreateItem(ctx context.Context, item bw.Item, folderID string) (string, error) {
-	payload, err := s.mutate(ctx, map[string]any{"action": "createItem", "item": item, "folderId": folderID})
+	payload, err := s.mutate(ctx, itemMutation{Action: "createItem", Item: item, FolderID: folderID})
 	if err != nil {
 		return "", err
 	}
@@ -127,7 +136,7 @@ func (s *nativeSession) CreateItem(ctx context.Context, item bw.Item, folderID s
 }
 
 func (s *nativeSession) UpdateItem(ctx context.Context, id string, item bw.Item, folderID string) error {
-	_, err := s.mutate(ctx, map[string]any{"action": "updateItem", "id": id, "item": item, "folderId": folderID})
+	_, err := s.mutate(ctx, itemMutation{Action: "updateItem", ID: id, Item: item, FolderID: folderID})
 	return err
 }
 

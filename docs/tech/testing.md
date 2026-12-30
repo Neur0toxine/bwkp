@@ -22,6 +22,10 @@ skip, update, delete, and duplicate conflict modes against the live destination
 vault. Newer structured SDK types are covered in pure mapping tests because the
 pinned Vaultwarden server does not accept them.
 
+The import fixture includes a root-level entry and moves a previously grouped
+login directly under `Personal`. The suite checks that creation, in-place
+update and replacement leave these items without a destination folder.
+
 The suite is a separate Go module under `test/e2e`. Its test cases run
 sequentially and use the Go testing lifecycle for disposable TLS certificates,
 the Compose service, the WAF fixture, command timeouts, and teardown.

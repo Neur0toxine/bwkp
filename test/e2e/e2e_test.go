@@ -95,6 +95,9 @@ func TestExportAndImport(t *testing.T) {
 		}
 
 		items := decodeJSON[[]vaultItem](t, environment.bw(t, environment.importData, nil, "--session", session, "list", "items", "--raw"))
+		if root, ok := itemNamed(items, "Unsupported KeePassXC Entry"); !ok || root.FolderID != "" {
+			t.Error("expected the root entry to be created without a folder")
+		}
 		folders := folderIDs(decodeJSON[[]vaultFolder](t, environment.bw(t, environment.importData, nil, "--session", session, "list", "folders", "--raw")))
 		for title, folder := range map[string]string{
 			"Complex Login":   "Engineering/Production",
@@ -129,6 +132,8 @@ func TestExportAndImport(t *testing.T) {
 	}
 	initialLoginID := initialLogin[0].ID
 	environment.keepass(t, "edit", "-q", "--notes", "Updated from KeePassXC", database, "Personal/Engineering/Production/Complex Login")
+	// Direct children of the export-only Personal group are unfiled too.
+	environment.keepass(t, "mv", "-q", database, "Personal/Engineering/Production/Complex Login", "Personal/")
 
 	if !t.Run("update changes items in place and preserves attachments", func(t *testing.T) {
 		output := environment.importVault(t, session, database, "update")
@@ -141,6 +146,9 @@ func TestExportAndImport(t *testing.T) {
 		}
 		if updated[0].ID != initialLoginID {
 			t.Errorf("updated item ID = %q, want original ID %q", updated[0].ID, initialLoginID)
+		}
+		if updated[0].FolderID != "" {
+			t.Error("update did not remove the original folder assignment")
 		}
 		if updated[0].Notes != "Updated from KeePassXC" {
 			t.Errorf("updated notes = %q, want %q", updated[0].Notes, "Updated from KeePassXC")
@@ -176,6 +184,9 @@ func TestExportAndImport(t *testing.T) {
 			t.Fatalf("replacement Complex Login item count = %d, want 1", len(replacements))
 		}
 		replacementLoginID := replacements[0].ID
+		if replacements[0].FolderID != "" {
+			t.Error("replacement should be unfiled")
+		}
 		if replacementLoginID == initialLoginID {
 			t.Error("delete conflict mode kept the original destination item ID")
 		}

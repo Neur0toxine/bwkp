@@ -122,6 +122,10 @@ folder and item mutations, and attachment uploads. As with export, progress is
 automatically suppressed when standard error is redirected and can be disabled
 with `--no-progress`.
 
+Entries directly in the KeePass database root or directly under the top-level
+`Personal` group are imported without a folder. Moving an entry there and
+importing with `--conflict update` clears the folder on a matched item.
+
 When a destination record already exists, `--conflict` selects one of four
 behaviors:
 
