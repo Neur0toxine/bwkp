@@ -5,14 +5,13 @@
 
 ### Features
 
-* cron container for regular backups ([d3405ae](https://github.com/Neur0toxine/bwkp/commit/d3405ae12c3128c59499c6813332e4a1ba701ce2))
-* stored session support ([2479080](https://github.com/Neur0toxine/bwkp/commit/2479080054df6bedb6d0a4608192fa3d90a1fd10))
-* stored session support ([2783701](https://github.com/Neur0toxine/bwkp/commit/2783701c8bd59b51b7f02197de4908d7488abf63))
+* Schedule KeePass backups with [`bwkp-cron`](https://github.com/Neur0toxine/bwkp/blob/v0.2.0/docs/user/docker-backups.md) on Linux amd64 and arm64. The image keeps the five most recent successful snapshots by default. ([d3405ae](https://github.com/Neur0toxine/bwkp/commit/d3405ae12c3128c59499c6813332e4a1ba701ce2))
+* Run `bwkp login` once and reuse `BWKP_SESSION` for unattended imports and exports. Keep the session secret because it grants vault access and contains the KeePass password. ([2783701](https://github.com/Neur0toxine/bwkp/commit/2783701c8bd59b51b7f02197de4908d7488abf63))
 
 
 ### Bug Fixes
 
-* omit empty folder IDs when importing KeePass entries ([9ae6004](https://github.com/Neur0toxine/bwkp/commit/9ae60048f69aab6b2d5ad5e566585c48af36a323))
+* Import entries from the KeePass root or top-level `Personal` group without a folder. Updating an existing item there now clears its previous folder. ([9ae6004](https://github.com/Neur0toxine/bwkp/commit/9ae60048f69aab6b2d5ad5e566585c48af36a323))
 
 ## [0.1.3](https://github.com/Neur0toxine/bwkp/compare/v0.1.2...v0.1.3) (2026-11-21)
 
