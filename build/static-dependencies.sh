@@ -113,6 +113,7 @@ build_botan() {
     rm -f "$source/src/lib/utils/os_utils/os_utils.cpp.bwkp"
   fi
   pushd "$source" >/dev/null
+  local python=python3
   local target=()
   if [[ -n "${TERMUX_ARCH:-}" ]]; then
     local cpu
@@ -124,7 +125,11 @@ build_botan() {
     target=(--os=android --cpu="$cpu" --cc=clang --cc-bin="$CXX")
   elif [[ -n "${MSYSTEM:-}" ]]; then
     case "$MSYSTEM" in
-      MINGW32) target=(--os=mingw --cpu=x86_32 --cc=gcc) ;;
+      MINGW32)
+        # MSYS2 dropped i686 Python. Use the host interpreter only for Botan's scripts.
+        python=/mingw64/bin/python3
+        target=(--os=mingw --cpu=x86_32 --cc=gcc)
+        ;;
       MINGW64) target=(--os=mingw --cpu=x86_64 --cc=gcc) ;;
       CLANGARM64) target=(--os=mingw --cpu=arm64 --cc=clang) ;;
       *) echo "unsupported Botan MSYS2 environment: $MSYSTEM" >&2; return 1 ;;
@@ -132,7 +137,7 @@ build_botan() {
   elif [[ "${GOOS:-}" == linux && "${GOARCH:-}" == 386 ]]; then
     target=(--os=linux --cpu=x86_32 --cc=gcc)
   fi
-  python3 configure.py --prefix="$prefix" --build-targets=static \
+  "$python" configure.py --prefix="$prefix" --build-targets=static \
     --without-documentation --minimized-build \
     ${target[@]+"${target[@]}"} \
     --enable-modules=aes,argon2,auto_rng,cbc,chacha,ctr,gcm,hmac,salsa20,sha2_32,sha2_64,system_rng,twofish

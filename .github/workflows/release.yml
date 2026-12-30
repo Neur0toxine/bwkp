@@ -128,7 +128,7 @@ jobs:
             cc: gcc
             cxx: g++
             packages: >-
-              mingw-w64-i686-toolchain mingw-w64-i686-cmake mingw-w64-i686-ninja mingw-w64-i686-python
+              mingw-w64-i686-toolchain mingw-w64-i686-cmake mingw-w64-i686-ninja mingw-w64-x86_64-python
           - runner: windows-2025
             target: windows-amd64
             goarch: amd64
