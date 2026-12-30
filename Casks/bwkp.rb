@@ -1,7 +1,7 @@
 cask "bwkp" do
   arch arm: "arm64", intel: "amd64"
 
-  version "0.1.3" # x-release-please-version
+  version "0.2.0" # x-release-please-version
   sha256 arm:          "2edf76442b1ab0a7575cb0ab2cc8eea1bea566c5bc9e191afc8c9492b05f044c", # bwkp-release-arm64
          arm64_linux:  "2edf76442b1ab0a7575cb0ab2cc8eea1bea566c5bc9e191afc8c9492b05f044c",
          x86_64:       "03c2f5e8bfb446ce2487dbe5ffa1bc4fcc2fb067fa4a168d5b62ebd46456e3f5", # bwkp-release-amd64

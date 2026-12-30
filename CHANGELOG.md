@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.0](https://github.com/Neur0toxine/bwkp/compare/v0.1.3...v0.2.0) (2026-12-30)
+
+
+### Features
+
+* cron container for regular backups ([d3405ae](https://github.com/Neur0toxine/bwkp/commit/d3405ae12c3128c59499c6813332e4a1ba701ce2))
+* stored session support ([2479080](https://github.com/Neur0toxine/bwkp/commit/2479080054df6bedb6d0a4608192fa3d90a1fd10))
+* stored session support ([2783701](https://github.com/Neur0toxine/bwkp/commit/2783701c8bd59b51b7f02197de4908d7488abf63))
+
+
+### Bug Fixes
+
+* omit empty folder IDs when importing KeePass entries ([9ae6004](https://github.com/Neur0toxine/bwkp/commit/9ae60048f69aab6b2d5ad5e566585c48af36a323))
+
 ## [0.1.3](https://github.com/Neur0toxine/bwkp/compare/v0.1.2...v0.1.3) (2026-11-21)
 
 
