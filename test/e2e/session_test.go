@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,7 +17,16 @@ func (e *testEnvironment) reusableSession(t *testing.T, email string) string {
 	if email == sourceEmail {
 		args = append(args, "--totp-file", e.totpFile)
 	}
-	out, err := e.command(t, nil, nil, filepath.Join(e.root, "dist", "bwkp"), args...)
+	binary := filepath.Join(e.root, "dist", "bwkp")
+	if image := os.Getenv("BWKP_CRON_TEST_IMAGE"); image != "" && email == sourceEmail {
+		binary = "docker"
+		run := e.cronContainer()
+		for _, path := range []string{e.masterFile, e.databaseFile, e.totpFile} {
+			run = append(run, "-v", path+":"+path+":ro")
+		}
+		args = append(append(run, image), args...)
+	}
+	out, err := e.command(t, nil, nil, binary, args...)
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
@@ -25,6 +36,34 @@ func (e *testEnvironment) reusableSession(t *testing.T, email string) string {
 		t.Fatal("unexpected session output")
 	}
 	return value
+}
+
+// The Linux container needs the host loopback WAF and its test certificate.
+func (e *testEnvironment) cronContainer() []string {
+	return []string{"run", "--rm", "--log-driver", "none", "--network", "host",
+		"--user", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()),
+		"-v", filepath.Join(e.state, "ca.pem") + ":/ca.pem:ro", "-e", "SSL_CERT_FILE=/ca.pem"}
+}
+
+func (e *testEnvironment) cronBackups(t *testing.T, image, session string) {
+	t.Helper()
+	dir := t.TempDir()
+	for _, test := range []struct{ prefix, override, password string }{
+		{"embedded", "", databasePassword},
+		{"override", "test $pecial #override!", "test $pecial #override!"},
+	} {
+		env := []string{"BWKP_SESSION=" + session, "BWKP_DATABASE_PASSWORD=" + test.override}
+		args := append(e.cronContainer(), "-v", dir+":/backups", "-e", "BWKP_SESSION",
+			"-e", "BWKP_DATABASE_PASSWORD", "-e", "BWKP_FILENAME_TEMPLATE="+test.prefix+"-%s.kdbx", image, "backup")
+		if _, err := e.command(t, nil, env, "docker", args...); err != nil {
+			t.Fatalf("cron backup (%s): %v", test.prefix, err)
+		}
+		files, err := filepath.Glob(filepath.Join(dir, test.prefix+"-*.kdbx"))
+		if err != nil || len(files) != 1 {
+			t.Fatal("expected one cron snapshot")
+		}
+		e.run(t, strings.NewReader(test.password+"\n"), nil, "keepassxc-cli", "db-info", "-q", files[0])
+	}
 }
 
 // Simulate the passage of time without waiting for the server's access token TTL.
@@ -58,6 +97,9 @@ func (e *testEnvironment) scheduledExport(t *testing.T) string {
 	path := filepath.Join(e.output, "vault.kdbx")
 	binary := filepath.Join(e.root, "dist", "bwkp")
 	session := e.reusableSession(t, sourceEmail)
+	if image := os.Getenv("BWKP_CRON_TEST_IMAGE"); image != "" {
+		t.Run("container backups", func(t *testing.T) { e.cronBackups(t, image, session) })
+	}
 	if _, err := e.command(t, nil, []string{"BWKP_SESSION=" + session}, binary, "export", "--server", e.server, "--output", path); err != nil {
 		t.Fatalf("scheduled export: %v", err)
 	}

@@ -1,6 +1,10 @@
 /dist/
 /target/
 /test/e2e/.state/
+/backups/
+.env
+.env.*
+!.env.example
 *.kdbx
 !/pkg/kpdb/testdata/argon2id-v16.kdbx
 .DS_Store

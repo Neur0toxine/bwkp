@@ -20,6 +20,25 @@ RUN ./build/install-upx.sh /usr/local/bin \
 FROM scratch AS artifact
 COPY --from=build /src/dist/bwkp /bwkp
 
+FROM docker.io/library/alpine:latest AS cron
+LABEL org.opencontainers.image.source="https://github.com/Neur0toxine/bwkp"
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+RUN apk add --no-cache ca-certificates tzdata \
+    && command -v flock \
+    && case "$(apk --print-arch)" in \
+         x86_64) arch=amd64; sha=e618162b8c48b42027460defcfebf68349011c99c65e263a9965623a035be48f ;; \
+         aarch64) arch=arm64; sha=24b5a952bd025cb4d49f900b9c68e3d7c525e155296b08457cb9bc6514be2a1d ;; \
+         *) exit 1 ;; \
+       esac \
+    && wget -qO /usr/local/bin/supercronic "https://github.com/aptible/supercronic/releases/download/v0.2.52/supercronic-linux-${arch}" \
+    && echo "$sha  /usr/local/bin/supercronic" | sha256sum -c - \
+    && chmod 0755 /usr/local/bin/supercronic
+COPY --from=artifact /bwkp /usr/local/bin/bwkp
+COPY --chmod=0755 build/bwkp-cron.sh /usr/local/bin/bwkp-cron
+ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt TZ=UTC
+USER 1000:1000
+ENTRYPOINT ["/usr/local/bin/bwkp-cron"]
+
 FROM scratch AS runtime
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /src/dist/bwkp /bwkp

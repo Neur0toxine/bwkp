@@ -221,6 +221,25 @@ debugging tools are directly available. Containerization does not change the
 secret-handling rules: mount only the required secret files and output
 directory, and never bake credentials or decrypted vault data into an image.
 
+### Scheduled backup image
+
+`go tool mage cronImage` builds the `cron` target as `bwkp-cron:dev` by default.
+It accepts the same version metadata and `BWKP_IMAGE` override as `image`.
+The target uses `alpine:latest`, the static Linux binary, CA certificates,
+timezone data, BusyBox (including `flock`) and Supercronic. When updating
+Supercronic, update both SHA-256 digests from its upstream release assets.
+
+On Linux amd64 or arm64, reuse a local native build with Docker Buildx:
+
+```sh
+go tool mage build
+BWKP_CRON_ARTIFACT=dist go tool mage cronImage
+```
+
+The named context replaces the `artifact` stage. Supply a directory containing a
+trusted executable named `bwkp` for the same Linux architecture as the builder.
+See the [Docker backup guide](../user/docker-backups.md) for runtime settings.
+
 ## Troubleshooting
 
 - A clean native build needs network access to the pinned source archives. A

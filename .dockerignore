@@ -4,3 +4,6 @@ dist
 target
 test/e2e/.state
 *.kdbx
+**/.env
+**/.env.*
+backups

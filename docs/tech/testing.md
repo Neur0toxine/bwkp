@@ -47,3 +47,22 @@ base64 value in separate export processes through both the environment and
 the flag. The fixture moves the saved access-token expiry into the past to
 exercise renewal. A rejected refresh must leave the previous KDBX unchanged.
 A separate destination session exercises import with only the input path.
+
+## Cron image
+
+On Linux amd64 and arm64 with Docker Buildx and Compose 2.30 or later, run:
+
+```sh
+BWKP_CRON_ARTIFACT=dist BWKP_CRON_TEST_IMAGE=bwkp-cron:dev \
+  go tool mage build test:cron test:e2e
+```
+
+`test:cron` builds the image and checks the wrapper with a fake exporter in an
+isolated container. It tests configuration, filename safety, locking, rotation,
+Compose environment handling and graceful shutdown during a real scheduled
+job. Allow up to a minute for the scheduler to start the job.
+
+With `BWKP_CRON_TEST_IMAGE` set, the e2e suite runs the source login in that
+image and verifies two container backups with KeePassXC, using the embedded and
+overridden passwords. This test needs a local Linux Docker daemon with host
+networking to reach the WAF fixture. Use only a trusted local image.

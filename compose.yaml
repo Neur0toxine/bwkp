@@ -1,0 +1,19 @@
+services:
+  bwkp-cron:
+    image: ${BWKP_IMAGE:-ghcr.io/neur0toxine/bwkp-cron:latest}
+    restart: unless-stopped
+    stop_grace_period: 5m
+    env_file:
+      - path: ./config/.env
+        required: true
+        format: raw
+    volumes:
+      - type: bind
+        source: ./backups
+        target: /backups
+        bind:
+          create_host_path: false
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

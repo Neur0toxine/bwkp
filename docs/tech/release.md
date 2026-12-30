@@ -171,6 +171,21 @@ and the release job skips its bot commit when the generated file is unchanged.
 The checksum job therefore needs permission to push its cask-only commit to
 `master`; branch protection must allow that automation path.
 
+## Scheduled backup image
+
+The Linux amd64 and arm64 jobs reuse the tagged static executables in the
+Alpine-based `ghcr.io/neur0toxine/bwkp-cron` image. Each verifies the embedded
+version and commit, starts Supercronic with `-version` and pushes its
+`vX.Y.Z-linux-amd64` or `vX.Y.Z-linux-arm64` tag. The checksum job publishes the
+combined `vX.Y.Z` manifest and checks both target platforms before publishing
+the GitHub release. Only stable version tags update `latest`.
+
+The release workflow and the release-please caller need `packages: write` on
+the repository's `GITHUB_TOKEN`. On the first push, check the package's
+repository association and [set its visibility to public](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+so anonymous pulls work. For a failed image build or manifest check, keep the
+release in draft and retry the affected job for the same tag.
+
 ## Static linking and compatibility
 
 Release binaries statically link the project-owned Rust bridge, official

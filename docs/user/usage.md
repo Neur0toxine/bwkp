@@ -200,6 +200,13 @@ or replaces the original refresh token, run `bwkp login` again and replace
 the job secret. Transfers never update the supplied value or prompt on
 session rejection.
 
+The [Docker backup guide](docker-backups.md) covers scheduled exports, password
+overrides and snapshot rotation using Docker Compose or `docker run`.
+
+For a complete [Bash and cron backup example](cron-backups.md), including encrypted
+session storage and automatic rotation, use a trusted local computer, personal
+server or NAS. A commercial VPS is unsafe for this full-access session.
+
 ## Export database settings
 
 - `--cipher aes256|chacha20`
