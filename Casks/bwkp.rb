@@ -2,10 +2,10 @@ cask "bwkp" do
   arch arm: "arm64", intel: "amd64"
 
   version "0.2.0" # x-release-please-version
-  sha256 arm:          "2edf76442b1ab0a7575cb0ab2cc8eea1bea566c5bc9e191afc8c9492b05f044c", # bwkp-release-arm64
-         arm64_linux:  "2edf76442b1ab0a7575cb0ab2cc8eea1bea566c5bc9e191afc8c9492b05f044c",
-         x86_64:       "03c2f5e8bfb446ce2487dbe5ffa1bc4fcc2fb067fa4a168d5b62ebd46456e3f5", # bwkp-release-amd64
-         x86_64_linux: "03c2f5e8bfb446ce2487dbe5ffa1bc4fcc2fb067fa4a168d5b62ebd46456e3f5"
+  sha256 arm:          "a6391e950f5711789aa8c4fe32c76cba1aeb7709387cdaf2d77df8f623df558c", # bwkp-release-arm64
+         arm64_linux:  "a6391e950f5711789aa8c4fe32c76cba1aeb7709387cdaf2d77df8f623df558c",
+         x86_64:       "d4b97d21ccfe0971ee698d32708ccb6cd6205477b8d35242c13e2d4c6bc275bc", # bwkp-release-amd64
+         x86_64_linux: "d4b97d21ccfe0971ee698d32708ccb6cd6205477b8d35242c13e2d4c6bc275bc"
 
   url "https://github.com/Neur0toxine/bwkp/releases/download/v#{version}/bwkp_v#{version}_macos-#{arch}.tar.gz"
   name "bwkp"
